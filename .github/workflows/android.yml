@@ -75,31 +75,45 @@ jobs:
           echo "Android project root: $PROJECT_DIR"
           ls -la "$PROJECT_DIR"
 
-      - name: Align Java and Kotlin JVM targets
+      - name: Align Java and Kotlin bytecode targets to 1.8
         shell: bash
         run: |
           set -euo pipefail
-          APP_GRADLE="$PROJECT_DIR/app/build.gradle.kts"
+          APP_GRADLE_KTS="$PROJECT_DIR/app/build.gradle.kts"
+          APP_GRADLE_GROOVY="$PROJECT_DIR/app/build.gradle"
 
-          if [ ! -f "$APP_GRADLE" ]; then
-            echo "::error::app/build.gradle.kts not found. This workflow patch currently expects a Kotlin Gradle build file."
+          if [ -f "$APP_GRADLE_KTS" ]; then
+            cat >> "$APP_GRADLE_KTS" <<'GRADLE'
+
+          // CI override: Java Android tasks default to JVM 1.8, so Kotlin must match.
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              kotlinOptions.jvmTarget = "1.8"
+          }
+
+          tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
+              sourceCompatibility = "1.8"
+              targetCompatibility = "1.8"
+          }
+          GRADLE
+          elif [ -f "$APP_GRADLE_GROOVY" ]; then
+            cat >> "$APP_GRADLE_GROOVY" <<'GRADLE'
+
+          // CI override: Java Android tasks default to JVM 1.8, so Kotlin must match.
+          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+              kotlinOptions.jvmTarget = "1.8"
+          }
+
+          tasks.withType(JavaCompile).configureEach {
+              sourceCompatibility = "1.8"
+              targetCompatibility = "1.8"
+          }
+          GRADLE
+          else
+            echo "::error::app/build.gradle(.kts) not found."
             exit 1
           fi
 
-          cat >> "$APP_GRADLE" <<'GRADLE'
-
-          // CI compatibility: keep Java and Kotlin bytecode targets aligned.
-          tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
-              sourceCompatibility = "17"
-              targetCompatibility = "17"
-          }
-
-          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-              kotlinOptions.jvmTarget = "17"
-          }
-          GRADLE
-
-          echo "Applied Java/Kotlin JVM target 17 to app module."
+          echo "Java and Kotlin JVM targets set to 1.8."
 
       - name: Build Debug APK
         shell: bash
